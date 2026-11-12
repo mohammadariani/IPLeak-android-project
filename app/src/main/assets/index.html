@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IP & Leak</title>
+<style>
+:root{--y:#FFD60A;--y2:#FFB800;--bg:#0A0A0A;--card:#151515;--line:#262626;--tx:#F5F5F5;--mu:#8A8A8A;--ok:#3DDC84;--warn:#FFB800;--bad:#FF4D4D}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:18px 16px 40px;min-height:100vh}
+body:before{content:"";position:fixed;top:-120px;left:50%;width:420px;height:420px;transform:translateX(-50%);background:radial-gradient(circle,rgba(255,214,10,.16),transparent 65%);pointer-events:none}
+header{display:flex;align-items:center;justify-content:space-between;margin:6px 2px 18px;position:relative}
+h1{font-size:20px;margin:0;font-weight:800}h1 span{color:var(--y)}
+.pill{font-size:12px;padding:5px 10px;border-radius:99px;border:1px solid var(--line);color:var(--mu)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;margin-bottom:14px;position:relative}
+.hero{border-color:rgba(255,214,10,.35);background:linear-gradient(160deg,#1b1704,#121212 60%)}
+.lbl{font-size:12px;color:var(--mu);margin-bottom:6px}
+.ip{direction:ltr;text-align:left;font-size:30px;font-weight:800;color:var(--y);letter-spacing:.5px;word-break:break-all;min-height:38px}
+.ip.sm{font-size:17px;color:var(--tx)}
+.row{display:flex;gap:10px;margin-top:14px}
+button{flex:1;border:0;border-radius:14px;padding:13px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer}
+.b1{background:var(--y);color:#000}.b1:active{background:var(--y2)}
+.b2{background:#222;color:var(--tx);border:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.cell{background:#0f0f0f;border:1px solid var(--line);border-radius:14px;padding:11px}
+.cell b{display:block;font-size:14px;direction:ltr;text-align:right;word-break:break-word}
+h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;gap:8px}
+h2:before{content:"";width:4px;height:16px;border-radius:3px;background:var(--y)}
+.item{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-top:1px solid var(--line)}
+.item:first-of-type{border-top:0}
+.dot{flex:none;width:12px;height:12px;border-radius:50%;margin-top:5px;background:#444}
+.dot.ok{background:var(--ok);box-shadow:0 0 10px var(--ok)}.dot.warn{background:var(--warn);box-shadow:0 0 10px var(--warn)}.dot.bad{background:var(--bad);box-shadow:0 0 10px var(--bad)}
+.dot.load{background:var(--y);animation:p 1s infinite}
+@keyframes p{50%{opacity:.25}}
+.it{font-weight:700;font-size:14px}.id{font-size:12.5px;color:var(--mu);margin-top:3px;line-height:1.7;direction:ltr;text-align:right;unicode-bidi:plaintext}
+.verdict{margin-top:14px;padding:13px;border-radius:14px;font-weight:700;font-size:14px;text-align:center;background:#0f0f0f;border:1px solid var(--line)}
+.verdict.ok{color:var(--ok);border-color:rgba(61,220,132,.4)}.verdict.warn{color:var(--warn);border-color:rgba(255,184,0,.4)}.verdict.bad{color:var(--bad);border-color:rgba(255,77,77,.4)}
+</style>
+</head>
+<body>
+<header><h1>IP <span>&amp; Leak</span></h1><div class="pill" id="net">...</div></header>
+
+<section class="card hero">
+  <div class="lbl">آی‌پی عمومی شما</div>
+  <div class="ip" id="ip">در حال دریافت…</div>
+  <div class="grid">
+    <div class="cell"><div class="lbl">کشور</div><b id="country">—</b></div>
+    <div class="cell"><div class="lbl">شهر</div><b id="city">—</b></div>
+    <div class="cell"><div class="lbl">ISP</div><b id="isp">—</b></div>
+    <div class="cell"><div class="lbl">منطقه زمانی</div><b id="tz">—</b></div>
+    <div class="cell"><div class="lbl">IPv4</div><b id="v4">—</b></div>
+    <div class="cell"><div class="lbl">IPv6</div><b id="v6">—</b></div>
+  </div>
+  <div class="row"><button class="b2" id="copy">کپی IP</button><button class="b1" id="refresh">بروزرسانی</button></div>
+</section>
+
+<section class="card">
+  <h2>تست Browser Leak</h2>
+  <div id="list"></div>
+  <div class="verdict" id="verdict">برای شروع دکمه تست را بزنید</div>
+  <div class="row"><button class="b1" id="run">شروع تست نشتی</button></div>
+</section>
+
+<script>
+const $=id=>document.getElementById(id);
+let info=null,v4=null,v6=null;
+
+async function getJSON(u,ms=8000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal,cache:'no-store'});return await r.json()}finally{clearTimeout(t)}}
+async function getText(u,ms=8000){const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{signal:c.signal,cache:'no-store'});return (await r.text()).trim()}finally{clearTimeout(t)}}
+
+function netState(){$('net').textContent=navigator.onLine?'آنلاین':'آفلاین'}
+addEventListener('online',netState);addEventListener('offline',netState);netState();
+
+async function loadIP(){
+  $('ip').textContent='در حال دریافت…';
+  ['country','city','isp','tz','v4','v6'].forEach(i=>$(i).textContent='—');
+  info=null;v4=null;v6=null;
+  try{
+    const d=await getJSON('https://ipwho.is/');
+    if(d&&d.success!==false&&d.ip){
+      info=d;
+      $('ip').textContent=d.ip;
+      $('country').textContent=(d.flag&&d.flag.emoji?d.flag.emoji+' ':'')+(d.country||'—');
+      $('city').textContent=d.city||'—';
+      $('isp').textContent=(d.connection&&(d.connection.isp||d.connection.org))||'—';
+      $('tz').textContent=(d.timezone&&d.timezone.id)||'—';
+    }
+  }catch(e){}
+  try{v4=await getText('https://api.ipify.org')}catch(e){}
+  try{v6=await getText('https://api6.ipify.org',5000)}catch(e){}
+  $('v4').textContent=v4||'ندارد';
+  $('v6').textContent=v6||'ندارد';
+  if(!info){
+    if(v4||v6){$('ip').textContent=v4||v6}
+    else $('ip').textContent='خطا در اتصال';
+  }
+}
+
+$('refresh').onclick=loadIP;
+$('copy').onclick=async()=>{
+  const t=$('ip').textContent;
+  try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}
+  $('copy').textContent='کپی شد ✓';setTimeout(()=>$('copy').textContent='کپی IP',1200);
+};
+
+function isPrivate(ip){
+  return /\.local$/i.test(ip)||/^(10\.|192\.168\.|169\.254\.|127\.)/.test(ip)||/^172\.(1[6-9]|2\d|3[01])\./.test(ip)||/^(fc|fd|fe80|::1)/i.test(ip);
+}
+function rtcIPs(){
+  return new Promise(res=>{
+    const ips=new Set();let pc,fin=false;
+    const done=()=>{if(fin)return;fin=true;try{pc.close()}catch(e){};res([...ips])};
+    try{pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun1.l.google.com:19302'}]})}catch(e){return res(null)}
+    pc.createDataChannel('x');
+    pc.onicecandidate=e=>{if(!e.candidate){done();return}const a=e.candidate.candidate.split(' ')[4];if(a)ips.add(a)};
+    pc.createOffer().then(o=>pc.setLocalDescription(o)).catch(()=>res(null));
+    setTimeout(done,5000);
+  });
+}
+
+function render(rows){
+  $('list').innerHTML=rows.map(r=>`<div class="item"><div class="dot ${r.s}"></div><div><div class="it">${r.t}</div><div class="id">${r.d||''}</div></div></div>`).join('');
+}
+
+async function runTests(){
+  $('run').disabled=true;
+  if(!info)await loadIP();
+  const rows=[
+    {t:'WebRTC',s:'load',d:'در حال بررسی…'},
+    {t:'DNS',s:'load',d:'در حال بررسی…'},
+    {t:'منطقه زمانی مرورگر',s:'load',d:'در حال بررسی…'},
+    {t:'هماهنگی آی‌پی‌ها',s:'load',d:'در حال بررسی…'}
+  ];
+  render(rows);
+  const myIPs=new Set([info&&info.ip,v4,v6].filter(Boolean));
+  const myCountry=info&&info.country_code;
+  const score={ok:0,warn:0,bad:0};
+  const set=(i,s,d)=>{rows[i].s=s;rows[i].d=d;score[s]++;render(rows)};
+
+  // WebRTC
+  const rtc=await rtcIPs();
+  if(rtc===null) set(0,'ok','WebRTC در این مرورگر غیرفعال است');
+  else{
+    const pub=rtc.filter(x=>!isPrivate(x));
+    const priv=rtc.filter(isPrivate);
+    const leaked=pub.filter(x=>!myIPs.has(x));
+    if(leaked.length) set(0,'bad','نشتی! آی‌پی واقعی/متفاوت: '+leaked.join(' , '));
+    else if(priv.some(x=>!/\.local$/i.test(x))) set(0,'warn','آی‌پی خصوصی (LAN) فاش می‌شود: '+priv.join(' , '));
+    else set(0,'ok','نشتی پیدا نشد'+(pub.length?' ('+pub.join(' , ')+')':''));
+  }
+
+  // DNS (bash.ws)
+  try{
+    const id=await getText('https://bash.ws/id',8000);
+    if(!/^\d+$/.test(id))throw 0;
+    await Promise.all(Array.from({length:10},(_,i)=>fetch(`https://${i+1}.${id}.bash.ws`,{mode:'no-cors',cache:'no-store'}).catch(()=>{})));
+    await new Promise(r=>setTimeout(r,1500));
+    const res=await getJSON(`https://bash.ws/dnsleak/test/${id}?json`,10000);
+    const dns=res.filter(x=>x.type==='dns');
+    if(!dns.length)throw 0;
+    const lines=dns.map(x=>`${x.ip} — ${x.country_name||'?'} ${x.asn||''}`).join('<br>');
+    const foreign=myCountry?dns.filter(x=>x.country_name&&info.country&&x.country_name!==info.country):[];
+    if(foreign.length) set(1,'warn','سرور DNS در کشوری متفاوت از آی‌پی شما است:<br>'+lines);
+    else set(1,'ok','DNS هماهنگ است:<br>'+lines);
+  }catch(e){set(1,'warn','تست DNS انجام نشد (سرویس در دسترس نیست)')}
+
+  // Timezone
+  const btz=Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const itz=info&&info.timezone&&info.timezone.id;
+  if(!itz) set(2,'warn','منطقه زمانی آی‌پی نامشخص — مرورگر: '+btz);
+  else if(btz===itz) set(2,'ok',btz);
+  else set(2,'warn',`مرورگر: ${btz} | آی‌پی: ${itz}`);
+
+  // Consistency
+  if(v4&&info&&info.ip&&!info.ip.includes(':')&&v4!==info.ip) set(3,'bad','دو سرویس دو آی‌پی متفاوت دیدند: '+info.ip+' / '+v4);
+  else if(v6&&v4) set(3,'warn','IPv6 هم فعال است ('+v6+') — مطمئن شوید VPN آن را هم پوشش می‌دهد');
+  else if(!v4&&!info) set(3,'bad','اتصال اینترنت برقرار نیست');
+  else set(3,'ok','آی‌پی‌ها یکسان هستند');
+
+  const v=$('verdict');
+  if(score.bad){v.className='verdict bad';v.textContent='⚠ نشتی شناسایی شد'}
+  else if(score.warn){v.className='verdict warn';v.textContent='نیاز به بررسی بیشتر'}
+  else{v.className='verdict ok';v.textContent='✓ هیچ نشتی‌ای پیدا نشد'}
+  $('run').disabled=false;
+}
+$('run').onclick=runTests;
+loadIP();
+</script>
+</body>
+</html>
